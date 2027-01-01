@@ -36,12 +36,27 @@ BYTES_LOG = work('cache') / 'media_bytes.log'     # (time, bytes) of every downl
 PLACE_CACHE = work('cache') / 'places.json'
 
 
+# BirdNET 2.4's classes that are not species: the model's own list of 6,511 species has these 11
+# alongside it (birdnet docs, Models). Its label file writes each as 'Name_Name', where a species
+# reads 'Scientific name_Common name'.
+SOUND_CLASSES = frozenset({'Dog', 'Engine', 'Environmental', 'Fireworks', 'Gun', 'Human non-vocal',
+                           'Human vocal', 'Human whistle', 'Noise', 'Power tools', 'Siren'})
+
+
+def sound_class(label):
+    """Whether a BirdNET label is one of its classes that are not species (Dog, Human vocal, ...)."""
+    sci, _, com = label.partition('_')
+    if com in SOUND_CLASSES:      # 'Human vocal' and 'Power tools' read like a binomial, so name them
+        return True
+    # Any other 'Name_Name' class too, but a species whose common name is its scientific name
+    # ('Anhinga anhinga_Anhinga anhinga') must stay a species, or its own song would be noise to itself.
+    return bool(com) and com == sci and not re.fullmatch(r'[A-Z][a-z]+ [a-z]+', sci)
+
+
 @functools.cache
 def not_birds():
-    """BirdNET's non-bird classes ('Human vocal_Human vocal', 'Dog_Dog', 'Engine_Engine', ...; not insects)."""
-    labels = [line.strip() for line in open(BIRDNET_LABELS)]
-    return {lab for lab in labels if lab.split('_', 1)[0] == lab.split('_', 1)[1]
-            and not re.fullmatch(r'[A-Z][a-z]+ [a-z]+', lab.split('_')[0])}
+    """BirdNET's non-species classes ('Human vocal_Human vocal', 'Dog_Dog', 'Engine_Engine', ...; not insects)."""
+    return {label for label in (line.strip() for line in open(BIRDNET_LABELS)) if sound_class(label)}
 
 
 @functools.cache
